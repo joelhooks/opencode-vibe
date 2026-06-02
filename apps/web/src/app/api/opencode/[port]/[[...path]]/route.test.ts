@@ -281,11 +281,11 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			const fetchOptions = mockFetch.mock.calls[0]?.[1] as {
 				method: string
 				body: unknown
-				duplex?: string
 			}
 			expect(fetchOptions.method).toBe("POST")
-			expect(fetchOptions.body).toBeDefined()
-			expect(fetchOptions.duplex).toBe("half")
+			// Body is read as text string, not streamed
+			expect(typeof fetchOptions.body).toBe("string")
+			expect(JSON.parse(fetchOptions.body as string)).toEqual({ name: "Test Session" })
 		})
 
 		it("handles PUT requests with body", async () => {
@@ -313,11 +313,10 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			const fetchOptions = mockFetch.mock.calls[0]?.[1] as {
 				method: string
 				body: unknown
-				duplex?: string
 			}
 			expect(fetchOptions.method).toBe("PUT")
-			expect(fetchOptions.body).toBeDefined()
-			expect(fetchOptions.duplex).toBe("half")
+			expect(typeof fetchOptions.body).toBe("string")
+			expect(JSON.parse(fetchOptions.body as string)).toEqual({ name: "Updated Session" })
 		})
 
 		it("handles PATCH requests with body", async () => {
@@ -345,21 +344,16 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			const fetchOptions = mockFetch.mock.calls[0]?.[1] as {
 				method: string
 				body: unknown
-				duplex?: string
 			}
 			expect(fetchOptions.method).toBe("PATCH")
-			expect(fetchOptions.body).toBeDefined()
-			expect(fetchOptions.duplex).toBe("half")
+			expect(typeof fetchOptions.body).toBe("string")
+			expect(JSON.parse(fetchOptions.body as string)).toEqual({ status: "active" })
 		})
 
 		it("handles DELETE requests", async () => {
-			// TODO: BUG - Route crashes on 204 responses
-			// Current implementation calls response.text() for ALL responses
-			// then creates NextResponse(body, { status }), which fails for 204
-			// See message to coordinator - needs fix in route.ts
 			const mockFetch = vi.fn().mockResolvedValue({
 				ok: true,
-				status: 200, // Use 200 instead of 204 to avoid crash
+				status: 200,
 				headers: new Headers({ "content-type": "application/json" }),
 				text: vi.fn().mockResolvedValue('{"deleted": true}'),
 			})
@@ -375,7 +369,7 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(response.status).toBe(200)
 			const fetchOptions = mockFetch.mock.calls[0]?.[1] as { method: string; body: unknown }
 			expect(fetchOptions.method).toBe("DELETE")
-			expect(fetchOptions.body).toBeNull()
+			expect(fetchOptions.body).toBeUndefined()
 		})
 
 		it("handles OPTIONS requests", async () => {
@@ -572,27 +566,25 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(response.headers.get("Content-Type")).toBe("application/json")
 		})
 
-		// TODO: BUG - Route crashes on 204 responses, skipping this test
-		// Once route.ts is fixed to handle 204 properly, uncomment this test:
-		// it("returns empty response for 204 No Content", async () => {
-		// 	global.fetch = vi.fn().mockResolvedValue({
-		// 		ok: true,
-		// 		status: 204,
-		// 		headers: new Headers(),
-		// 		text: vi.fn().mockResolvedValue(""),
-		// 	}) as unknown as typeof fetch
-		//
-		// 	const request = new NextRequest("http://localhost:3000/api/opencode/4056/sessions/123", {
-		// 		method: "DELETE",
-		// 	})
-		// 	const params = Promise.resolve({ port: "4056", path: ["sessions", "123"] })
-		//
-		// 	const response = await DELETE(request, { params })
-		//
-		// 	expect(response.status).toBe(204)
-		// 	const body = await response.text()
-		// 	expect(body).toBe("")
-		// })
+		it("returns empty response for 204 No Content", async () => {
+			global.fetch = vi.fn().mockResolvedValue({
+				ok: true,
+				status: 204,
+				headers: new Headers(),
+				text: vi.fn().mockResolvedValue(""),
+			}) as unknown as typeof fetch
+
+			const request = new NextRequest("http://localhost:3000/api/opencode/4056/sessions/123", {
+				method: "DELETE",
+			})
+			const params = Promise.resolve({ port: "4056", path: ["sessions", "123"] })
+
+			const response = await DELETE(request, { params })
+
+			expect(response.status).toBe(204)
+			const body = await response.text()
+			expect(body).toBe("")
+		})
 
 		it("handles large response bodies", async () => {
 			const largeBody = JSON.stringify({ data: "x".repeat(10000) })

@@ -45,7 +45,8 @@ export function DebugPanel({ sessionId, isOpen }: DebugPanelProps) {
 	const [fetchError, setFetchError] = useState<string | null>(null)
 
 	// Config and store hooks
-	const { directory } = getOpencodeConfig()
+	const { directory: rawDirectory } = getOpencodeConfig()
+	const directory = rawDirectory ?? ""
 	const messagesWithParts = useMessagesWithParts(sessionId)
 	const storeMessages = useMessages(sessionId)
 

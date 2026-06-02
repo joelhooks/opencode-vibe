@@ -119,18 +119,20 @@ async function proxyRequest(
 		}
 
 		// Copy body for POST/PUT/PATCH
-		let body: ReadableStream | null = null
+		// Read as string instead of streaming ReadableStream because:
+		// 1. Bun's fetch doesn't need duplex:"half" (Node.js-only option)
+		// 2. request.body can be null in Next.js 16 if body is already consumed
+		// 3. Most proxy payloads are small JSON - memory isn't a concern
+		let body: string | undefined
 		if (["POST", "PUT", "PATCH"].includes(request.method)) {
-			body = request.body
+			body = await request.text()
 		}
 
 		// Proxy request to OpenCode server
 		const response = await fetch(targetUrl, {
 			method: request.method,
 			headers,
-			body,
-			// @ts-expect-error - duplex mode needed for streaming request bodies
-			duplex: body ? "half" : undefined,
+			body: body || undefined,
 		})
 
 		// Handle non-2xx responses
@@ -142,6 +144,11 @@ async function proxyRequest(
 				},
 				{ status: response.status },
 			)
+		}
+
+		// Handle 204 No Content (no body to read)
+		if (response.status === 204) {
+			return new NextResponse(null, { status: 204 })
 		}
 
 		// Return proxied response
