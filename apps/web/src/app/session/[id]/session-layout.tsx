@@ -266,15 +266,15 @@ export function SessionLayout({
 }: SessionLayoutProps) {
 	return (
 		<>
-			{/* Inject OpenCode config for factory hooks - must have directory from URL */}
-			{directory && (
-				<OpencodeSSRPlugin
-					config={{
-						baseUrl: "/api/opencode",
-						directory,
-					}}
-				/>
-			)}
+			{/* Inject OpenCode config for factory hooks - always render to override ServerStatus default */}
+			{/* ServerStatus sets directory:"" which breaks store lookups - session page must override */}
+			{/* Always pass directory even if empty string - OpencodeConfig requires it */}
+			<OpencodeSSRPlugin
+				config={{
+					baseUrl: "/api/opencode",
+					directory: directory ?? "",
+				}}
+			/>
 			<SessionContent
 				sessionId={sessionId}
 				directory={directory}

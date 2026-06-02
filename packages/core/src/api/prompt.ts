@@ -23,7 +23,8 @@ import type { AutocompleteState } from "../atoms/prompt.js"
  */
 let partIdCounter = 0
 function generatePartId(): string {
-	return `part-${Date.now()}-${partIdCounter++}`
+	// Backend validates part IDs must start with "prt"
+	return `prt-${Date.now()}-${partIdCounter++}`
 }
 
 /**

@@ -165,6 +165,19 @@ export const SessionAtom = {
 						path: { id: sessionId },
 						body,
 					})
+
+					// SDK returns { error: { status, statusText, body } } for non-2xx
+					// instead of throwing — check and throw so errors propagate
+					const sdkResult = result as {
+						error?: { status?: number; statusText?: string; body?: string }
+						data?: unknown
+					}
+					if (sdkResult.error) {
+						const detail =
+							sdkResult.error.body ?? sdkResult.error.statusText ?? "Unknown error"
+						throw new Error(detail)
+					}
+
 					return result
 				},
 				catch: (error) =>
