@@ -331,6 +331,29 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(fetchOptions.headers.get("x-custom-auth")).toBeNull()
 			expect(fetchOptions.headers.get("x-request-id")).toBeNull()
 		})
+
+		it("handles empty Connection header gracefully", async () => {
+			const mockFetch = vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				headers: new Headers({ "content-type": "application/json" }),
+				text: vi.fn().mockResolvedValue("{}"),
+			})
+			global.fetch = mockFetch as unknown as typeof fetch
+
+			const request = new NextRequest("http://localhost:3000/api/opencode/4056/sessions", {
+				headers: {
+					"x-opencode-directory": "/path/to/project",
+					connection: "",
+				},
+			})
+			const params = Promise.resolve({ port: "4056", path: ["sessions"] })
+
+			await GET(request, { params })
+
+			const fetchOptions = mockFetch.mock.calls[0]?.[1] as { headers: Headers }
+			expect(fetchOptions.headers.get("x-opencode-directory")).toBe("/path/to/project")
+		})
 	})
 
 	describe("HTTP Methods", () => {
@@ -352,6 +375,24 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 				"http://127.0.0.1:4056/sessions",
 				expect.objectContaining({ method: "GET" }),
 			)
+		})
+
+		it("GET returns 400 for invalid port", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/abc")
+			const params = Promise.resolve({ port: "abc" })
+
+			const response = await GET(request, { params })
+
+			expect(response.status).toBe(400)
+		})
+
+		it("GET returns 404 for reserved segment", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers")
+			const params = Promise.resolve({ port: "servers" })
+
+			const response = await GET(request, { params })
+
+			expect(response.status).toBe(404)
 		})
 
 		it("handles POST requests with body", async () => {
@@ -384,6 +425,30 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(fetchOptions.body).toBeDefined()
 		})
 
+		it("POST returns 400 for invalid port", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/abc", {
+				method: "POST",
+				body: "{}",
+			})
+			const params = Promise.resolve({ port: "abc" })
+
+			const response = await POST(request, { params })
+
+			expect(response.status).toBe(400)
+		})
+
+		it("POST returns 404 for reserved segment", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers", {
+				method: "POST",
+				body: "{}",
+			})
+			const params = Promise.resolve({ port: "servers" })
+
+			const response = await POST(request, { params })
+
+			expect(response.status).toBe(404)
+		})
+
 		it("handles PUT requests with body", async () => {
 			const mockFetch = vi.fn().mockResolvedValue({
 				ok: true,
@@ -412,6 +477,30 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			}
 			expect(fetchOptions.method).toBe("PUT")
 			expect(fetchOptions.body).toBeDefined()
+		})
+
+		it("PUT returns 400 for invalid port", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/abc", {
+				method: "PUT",
+				body: "{}",
+			})
+			const params = Promise.resolve({ port: "abc" })
+
+			const response = await PUT(request, { params })
+
+			expect(response.status).toBe(400)
+		})
+
+		it("PUT returns 404 for reserved segment", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers", {
+				method: "PUT",
+				body: "{}",
+			})
+			const params = Promise.resolve({ port: "servers" })
+
+			const response = await PUT(request, { params })
+
+			expect(response.status).toBe(404)
 		})
 
 		it("handles PATCH requests with body", async () => {
@@ -444,6 +533,30 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(fetchOptions.body).toBeDefined()
 		})
 
+		it("PATCH returns 400 for invalid port", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/abc", {
+				method: "PATCH",
+				body: "{}",
+			})
+			const params = Promise.resolve({ port: "abc" })
+
+			const response = await PATCH(request, { params })
+
+			expect(response.status).toBe(400)
+		})
+
+		it("PATCH returns 404 for reserved segment", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers", {
+				method: "PATCH",
+				body: "{}",
+			})
+			const params = Promise.resolve({ port: "servers" })
+
+			const response = await PATCH(request, { params })
+
+			expect(response.status).toBe(404)
+		})
+
 		it("handles DELETE requests", async () => {
 			const mockFetch = vi.fn().mockResolvedValue({
 				ok: true,
@@ -463,6 +576,28 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(response.status).toBe(204)
 			const fetchOptions = mockFetch.mock.calls[0]?.[1] as { method: string; body: unknown }
 			expect(fetchOptions.method).toBe("DELETE")
+		})
+
+		it("DELETE returns 400 for invalid port", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/abc", {
+				method: "DELETE",
+			})
+			const params = Promise.resolve({ port: "abc" })
+
+			const response = await DELETE(request, { params })
+
+			expect(response.status).toBe(400)
+		})
+
+		it("DELETE returns 404 for reserved segment", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers", {
+				method: "DELETE",
+			})
+			const params = Promise.resolve({ port: "servers" })
+
+			const response = await DELETE(request, { params })
+
+			expect(response.status).toBe(404)
 		})
 
 		it("handles OPTIONS requests", async () => {
@@ -486,6 +621,27 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(fetchOptions.method).toBe("OPTIONS")
 		})
 
+		it("OPTIONS returns 400 for invalid port", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/abc", {
+				method: "OPTIONS",
+			})
+			const params = Promise.resolve({ port: "abc" })
+
+			const response = await OPTIONS(request, { params })
+
+			expect(response.status).toBe(400)
+		})
+
+		it("OPTIONS returns 404 for reserved segment", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers", {
+				method: "OPTIONS",
+			})
+			const params = Promise.resolve({ port: "servers" })
+
+			const response = await OPTIONS(request, { params })
+
+			expect(response.status).toBe(404)
+		})
 	})
 
 	describe("Error Handling", () => {

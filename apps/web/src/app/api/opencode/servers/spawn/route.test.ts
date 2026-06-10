@@ -12,12 +12,10 @@ vi.mock("child_process", () => ({
 		pid: 12345,
 		unref: vi.fn(),
 	})),
-	exec: vi.fn(
-		(_cmd: string, cb: (err: null, stdout: string) => void) => {
-			cb(null, "12345\n")
-			return {}
-		},
-	),
+	exec: vi.fn((_cmd: string, cb: (err: null, stdout: string) => void) => {
+		cb(null, "12345\n")
+		return {}
+	}),
 }))
 
 describe("Spawn Server Route", () => {
@@ -334,7 +332,90 @@ describe("Spawn Server Route", () => {
 
 			expect(response.status).toBe(500)
 			expect(data.error).toBe("Failed to spawn server")
-			;(spawn as ReturnType<typeof vi.fn>).mockImplementation(originalSpawn as ReturnType<typeof vi.fn>)
+			;(spawn as ReturnType<typeof vi.fn>).mockImplementation(
+				originalSpawn as ReturnType<typeof vi.fn>,
+			)
+		})
+
+		it(
+			"returns 500 when server fails to start (waitForServer returns null)",
+			{ timeout: 15000 },
+			async () => {
+				const { spawn } = await import("child_process")
+				;(spawn as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+					pid: 12345,
+					unref: vi.fn(),
+				})
+
+				let callCount = 0
+				global.fetch = vi.fn().mockImplementation(async () => {
+					callCount++
+					if (callCount === 1) {
+						return { ok: true, json: vi.fn().mockResolvedValue([]) }
+					}
+					return { ok: false, status: 404 }
+				}) as unknown as typeof fetch
+
+				const request = new NextRequest("http://localhost:3000/api/opencode/servers/spawn", {
+					method: "POST",
+					body: JSON.stringify({ directory: "/home/user/project" }),
+				})
+
+				const response = await POST(request)
+				const data = await response.json()
+
+				expect(response.status).toBe(500)
+				expect(data.error).toBe("Server failed to start within timeout")
+			},
+		)
+
+		it("handles non-Error exceptions gracefully", async () => {
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers/spawn", {
+				method: "POST",
+				body: JSON.stringify({ directory: "/home/user/project" }),
+			})
+
+			const originalJson = request.json.bind(request)
+			request.json = (() => {
+				throw "string error"
+			}) as typeof request.json
+
+			const response = await POST(request as unknown as Request)
+			const data = await response.json()
+
+			expect(response.status).toBe(500)
+			expect(data.error).toBe("Failed to spawn server")
+			expect(data.message).toBe("Unknown error")
+
+			request.json = originalJson
+		})
+
+		it("handles null pid by not attempting to kill process", { timeout: 15000 }, async () => {
+			const { spawn } = await import("child_process")
+			;(spawn as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+				pid: null,
+				unref: vi.fn(),
+			})
+
+			let callCount = 0
+			global.fetch = vi.fn().mockImplementation(async () => {
+				callCount++
+				if (callCount === 1) {
+					return { ok: true, json: vi.fn().mockResolvedValue([]) }
+				}
+				return { ok: false, status: 404 }
+			}) as unknown as typeof fetch
+
+			const request = new NextRequest("http://localhost:3000/api/opencode/servers/spawn", {
+				method: "POST",
+				body: JSON.stringify({ directory: "/home/user/project" }),
+			})
+
+			const response = await POST(request)
+			const data = await response.json()
+
+			expect(response.status).toBe(500)
+			expect(data.error).toBe("Server failed to start within timeout")
 		})
 	})
 })
