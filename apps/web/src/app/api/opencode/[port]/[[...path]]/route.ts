@@ -120,10 +120,20 @@ async function proxyRequest(
 
 	try {
 		// Forward all headers except hop-by-hop headers
+		// Also parse Connection header tokens per RFC 2616 Section 14.10
 		// See: https://github.com/joelhooks/opencode-vibe/issues/23
+		const denyHeaders = new Set(HOP_BY_HOP_HEADERS)
+		const connectionHeader = request.headers.get("connection")
+		if (connectionHeader) {
+			for (const token of connectionHeader.split(",")) {
+				const trimmed = token.trim().toLowerCase()
+				if (trimmed) denyHeaders.add(trimmed)
+			}
+		}
+
 		const headers = new Headers()
 		for (const [key, value] of request.headers.entries()) {
-			if (!HOP_BY_HOP_HEADERS.has(key)) {
+			if (!denyHeaders.has(key)) {
 				headers.set(key, value)
 			}
 		}
@@ -144,10 +154,14 @@ async function proxyRequest(
 			body,
 		})
 
-		// Handle 204 No Content - no body to read
+		// Handle 204 No Content - no body to read, but preserve headers
 		// See: https://github.com/joelhooks/opencode-vibe/issues/20
 		if (response.status === 204) {
-			return new NextResponse(null, { status: 204 })
+			const response204 = new NextResponse(null, { status: 204 })
+			for (const [key, value] of response.headers.entries()) {
+				response204.headers.set(key, value)
+			}
+			return response204
 		}
 
 		// Handle non-2xx responses

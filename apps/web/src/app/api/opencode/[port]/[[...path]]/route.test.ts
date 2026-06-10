@@ -301,6 +301,36 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(fetchOptions.headers.get("trailer")).toBeNull()
 			expect(fetchOptions.headers.get("upgrade")).toBeNull()
 		})
+
+		it("filters out headers listed in Connection header tokens", async () => {
+			const mockFetch = vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				headers: new Headers({ "content-type": "application/json" }),
+				text: vi.fn().mockResolvedValue("{}"),
+			})
+			global.fetch = mockFetch as unknown as typeof fetch
+
+			const request = new NextRequest("http://localhost:3000/api/opencode/4056/sessions", {
+				headers: {
+					"x-opencode-directory": "/path/to/project",
+					"content-type": "application/json",
+					connection: "X-Custom-Auth, X-Request-Id",
+					"x-custom-auth": "secret-token",
+					"x-request-id": "req-123",
+				},
+			})
+			const params = Promise.resolve({ port: "4056", path: ["sessions"] })
+
+			await GET(request, { params })
+
+			const fetchOptions = mockFetch.mock.calls[0]?.[1] as { headers: Headers }
+			expect(fetchOptions.headers.get("x-opencode-directory")).toBe("/path/to/project")
+			expect(fetchOptions.headers.get("content-type")).toBe("application/json")
+			expect(fetchOptions.headers.get("connection")).toBeNull()
+			expect(fetchOptions.headers.get("x-custom-auth")).toBeNull()
+			expect(fetchOptions.headers.get("x-request-id")).toBeNull()
+		})
 	})
 
 	describe("HTTP Methods", () => {
@@ -612,12 +642,15 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			expect(response.headers.get("Content-Type")).toBe("application/json")
 		})
 
-		it("returns empty response for 204 No Content", async () => {
+		it("returns empty response for 204 No Content without calling text()", async () => {
+			const mockText = vi.fn().mockImplementation(() => {
+				throw new Error("text() should not be called for 204 responses")
+			})
 			global.fetch = vi.fn().mockResolvedValue({
 				ok: true,
 				status: 204,
-				headers: new Headers(),
-				text: vi.fn().mockResolvedValue(""),
+				headers: new Headers({ etag: '"abc123"', "cache-control": "no-cache" }),
+				text: mockText,
 			}) as unknown as typeof fetch
 
 			const request = new NextRequest("http://localhost:3000/api/opencode/4056/sessions/123", {
@@ -628,6 +661,9 @@ describe("API Proxy Route /api/opencode/[port]/[[...path]]", () => {
 			const response = await DELETE(request, { params })
 
 			expect(response.status).toBe(204)
+			expect(response.headers.get("etag")).toBe('"abc123"')
+			expect(response.headers.get("cache-control")).toBe("no-cache")
+			expect(mockText).not.toHaveBeenCalled()
 			const body = await response.text()
 			expect(body).toBe("")
 		})
