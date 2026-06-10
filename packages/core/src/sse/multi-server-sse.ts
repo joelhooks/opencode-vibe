@@ -29,6 +29,7 @@
 
 import { EventSourceParserStream } from "eventsource-parser/stream"
 import type { ConnectionState, DiscoveredServer, SSEState } from "../types/events.js"
+import type { Event } from "@opencode-ai/sdk"
 import { normalizeStatus } from "./normalize-status.js"
 
 /**
@@ -70,7 +71,7 @@ type StatusCallback = (update: StatusUpdate) => void
  */
 interface SSEEvent {
 	directory: string
-	payload: { type: string; properties: Record<string, unknown> }
+	payload: Event
 }
 
 type EventCallback = (event: SSEEvent) => void
@@ -651,7 +652,7 @@ export class MultiServerSSE {
 		// Emit ALL events to subscribers (messages, parts, status, etc.)
 		this.emitEvent({
 			directory,
-			payload: payload as SSEEvent["payload"],
+			payload: payload as unknown as Event,
 		})
 
 		// Also emit status updates to legacy status-only subscribers
