@@ -20,10 +20,13 @@ import type { AutocompleteState } from "../atoms/prompt.js"
 
 /**
  * Generate a unique ID for a part (simple counter-based for now)
+ *
+ * Note: Backend validates part IDs must start with "prt" prefix.
+ * See: https://github.com/joelhooks/opencode-vibe/issues/19
  */
 let partIdCounter = 0
 function generatePartId(): string {
-	return `part-${Date.now()}-${partIdCounter++}`
+	return `prt-${Date.now()}-${partIdCounter++}`
 }
 
 /**
