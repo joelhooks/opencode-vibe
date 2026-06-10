@@ -15,7 +15,7 @@ import { useServerInsertedHTML } from "next/navigation"
 
 export interface OpencodeConfig {
 	baseUrl: string
-	directory: string
+	directory?: string
 }
 
 export interface OpencodeSSRPluginProps {

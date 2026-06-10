@@ -255,6 +255,9 @@ function SessionContent({
  * Renders OpencodeSSRPlugin to inject config before React hydrates.
  * No longer needs OpencodeProvider - factory hooks work without it.
  * Server-provided initial data is used as fallback until SSE updates arrive.
+ *
+ * Always renders OpencodeSSRPlugin to override ServerStatus's empty directory.
+ * See: https://github.com/joelhooks/opencode-vibe/issues/21
  */
 export function SessionLayout({
 	session,
@@ -266,15 +269,13 @@ export function SessionLayout({
 }: SessionLayoutProps) {
 	return (
 		<>
-			{/* Inject OpenCode config for factory hooks - must have directory from URL */}
-			{directory && (
-				<OpencodeSSRPlugin
-					config={{
-						baseUrl: "/api/opencode",
-						directory,
-					}}
-				/>
-			)}
+			{/* Always render SSRPlugin to override ServerStatus config */}
+			<OpencodeSSRPlugin
+				config={{
+					baseUrl: "/api/opencode",
+					directory: directory ?? "",
+				}}
+			/>
 			<SessionContent
 				sessionId={sessionId}
 				directory={directory}

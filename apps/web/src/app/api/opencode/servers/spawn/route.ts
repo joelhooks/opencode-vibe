@@ -7,10 +7,17 @@
  * POST /api/opencode/servers/spawn
  * Body: { directory: string }
  * Returns: { port: number; pid: number; directory: string } or { error: string }
+ *
+ * Security:
+ * - Directory is canonicalized (resolve + realpath) to prevent path traversal
+ * - Sensitive system directories are blocked
+ * - Directory must exist and be a directory (not a file)
  */
 
 import { spawn } from "child_process"
 import { NextResponse } from "next/server"
+import { resolve, isAbsolute } from "path"
+import { realpath, stat } from "fs/promises"
 
 interface SpawnRequest {
 	directory: string
@@ -23,11 +30,77 @@ interface DiscoveredServer {
 }
 
 /**
+ * Blocked directory prefixes — spawning servers in these paths is dangerous
+ * (system files, credentials, secrets, etc.)
+ */
+const BLOCKED_PREFIXES = [
+	"/etc",
+	"/root",
+	"/var",
+	"/sys",
+	"/proc",
+	"/dev",
+	"/boot",
+	"/sbin",
+	"/bin",
+	"/usr",
+	"/Library",
+	"/System",
+	"/Applications",
+]
+
+/**
+ * Canonicalize and validate a directory path.
+ * - Resolves relative paths to absolute
+ * - Resolves symlinks via realpath
+ * - Verifies the path exists and is a directory
+ * - Blocks sensitive system directories
+ *
+ * @returns The canonicalized absolute path, or an error message
+ */
+async function validateDirectory(
+	directory: string,
+): Promise<{ valid: true; canonical: string } | { valid: false; error: string }> {
+	if (!directory || typeof directory !== "string") {
+		return { valid: false, error: "directory is required" }
+	}
+
+	const absolutePath = isAbsolute(directory) ? directory : resolve(directory)
+	const normalizedPath = absolutePath.replace(/\/+$/, "")
+
+	for (const prefix of BLOCKED_PREFIXES) {
+		if (normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`)) {
+			return { valid: false, error: `Cannot spawn server in system directory: ${prefix}` }
+		}
+	}
+
+	let canonical: string
+	try {
+		canonical = await realpath(absolutePath)
+	} catch {
+		return { valid: false, error: `Directory does not exist: ${directory}` }
+	}
+
+	try {
+		const fileStat = await stat(canonical)
+		if (!fileStat.isDirectory()) {
+			return { valid: false, error: `Path is not a directory: ${directory}` }
+		}
+	} catch {
+		return { valid: false, error: `Cannot access directory: ${directory}` }
+	}
+
+	return { valid: true, canonical }
+}
+
+/**
  * Check if a server already exists for this directory
  */
 async function findExistingServer(directory: string): Promise<DiscoveredServer | null> {
 	try {
-		const res = await fetch("http://127.0.0.1:8423/api/opencode/servers")
+		const res = await fetch("http://127.0.0.1:8423/api/opencode/servers", {
+			signal: AbortSignal.timeout(2000),
+		})
 		if (!res.ok) return null
 
 		const servers: DiscoveredServer[] = await res.json()
@@ -110,43 +183,41 @@ export async function POST(request: Request) {
 		const body: SpawnRequest = await request.json()
 		const { directory } = body
 
-		if (!directory || typeof directory !== "string") {
-			return NextResponse.json({ error: "directory is required" }, { status: 400 })
+		const validation = await validateDirectory(directory)
+		if (!validation.valid) {
+			return NextResponse.json({ error: validation.error }, { status: 400 })
 		}
 
-		// Check if server already exists for this directory
-		const existing = await findExistingServer(directory)
+		const canonicalDir = validation.canonical
+
+		const existing = await findExistingServer(canonicalDir)
 		if (existing) {
 			return NextResponse.json(existing)
 		}
 
-		// Find an available port
 		const port = await findAvailablePort()
 
-		// Spawn opencode serve in the background
 		const child = spawn("opencode", ["serve", "--port", String(port)], {
-			cwd: directory,
+			cwd: canonicalDir,
 			detached: true,
 			stdio: "ignore",
 			env: {
 				...process.env,
-				// Ensure it doesn't try to open a browser or TUI
 				OPENCODE_HEADLESS: "1",
 			},
 		})
 
-		// Detach the child process so it survives if this process exits
 		child.unref()
 
-		// Wait for server to be ready
-		const server = await waitForServer(port, directory)
+		const server = await waitForServer(port, canonicalDir)
 
 		if (!server) {
-			// Try to kill the process if it didn't start properly
-			try {
-				process.kill(-child.pid!, "SIGTERM")
-			} catch {
-				// Ignore kill errors
+			if (child.pid != null) {
+				try {
+					process.kill(-child.pid, "SIGTERM")
+				} catch {
+					// Process may have already exited
+				}
 			}
 
 			return NextResponse.json({ error: "Server failed to start within timeout" }, { status: 500 })

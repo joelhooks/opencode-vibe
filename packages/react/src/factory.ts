@@ -991,7 +991,6 @@ export function generateOpencodeHelpers<TRouter = any>(config?: OpencodeConfig) 
 				// Type cast: SSE event payload is SDK Event at runtime, but typed as generic object
 				useOpencodeStore.getState().handleSSEEvent({
 					directory: event.directory,
-					// @ts-expect-error - SSE event payload has correct shape but generic type
 					payload: event.payload,
 				})
 			})
