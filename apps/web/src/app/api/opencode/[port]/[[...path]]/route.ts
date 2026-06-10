@@ -152,6 +152,7 @@ async function proxyRequest(
 			method: request.method,
 			headers,
 			body,
+			signal: AbortSignal.timeout(30_000),
 		})
 
 		// Handle 204 No Content - no body to read, but preserve headers
@@ -177,11 +178,16 @@ async function proxyRequest(
 
 		// Return proxied response
 		const responseBody = await response.text()
+		const responseHeaders = new Headers()
+		for (const [key, value] of response.headers.entries()) {
+			responseHeaders.set(key, value)
+		}
+		if (!responseHeaders.has("content-type")) {
+			responseHeaders.set("content-type", "application/json")
+		}
 		return new NextResponse(responseBody, {
 			status: response.status,
-			headers: {
-				"Content-Type": response.headers.get("content-type") || "application/json",
-			},
+			headers: responseHeaders,
 		})
 	} catch (error) {
 		console.error(`[API Proxy] Failed to proxy to ${targetUrl}:`, error)
