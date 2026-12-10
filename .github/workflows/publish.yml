@@ -74,7 +74,7 @@ jobs:
           fi
           echo "title=$TITLE" >> $GITHUB_OUTPUT
       - name: Create and publish versions
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
           version: bun run ci:version
           commit: ${{ steps.final_title.outputs.title }}
